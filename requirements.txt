@@ -1,0 +1,8 @@
+# torch 2.11.0（CUDA 12.8）請依 README 用 PyTorch 官方 index 安裝
+numpy==2.2.6
+pandas==2.3.3
+matplotlib==3.10.9
+sgfmill==1.1.1
+webdataset==1.0.2
+jupyter
+ipykernel
