@@ -40,14 +40,14 @@ python3 -m venv .venv && source .venv/bin/activate
 # RTX 50 系列（sm_120）需要 CUDA 12.8 版 PyTorch；其他顯示卡可用對應版本
 pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cu128
 pip install -r requirements.txt
-python check_setup.py        # 檢查 GPU、訓練資料、測試檔、SGF 重播
+python check_setup.py        # 檢查 GPU、訓練資料、測試檔、SGF 重播（官方教學附的檢查程式，也會檢查競賽二的測試檔；只有競賽一資料時，競賽二那兩項顯示缺檔可以忽略）
 ```
 
 ## 資料與外部模型（不包含在 repo 中）
 
 1. **官方資料**：依主辦單位規定下載，放成
    - `training/`：10 個等級的訓練 CSV（v1.1）
-   - `tests/`：`player_identification_test_{public,private}.csv`、`player_identification_candidates_{public,private}.csv`、`player_identification_test2_{public,private}.csv`、`player_identification_candidates2_{public,private}.csv`（競賽二的測試檔只在競賽二程式用到）
+   - `tests/`：`player_identification_test_{public,private}.csv`、`player_identification_candidates_{public,private}.csv`、`player_identification_test2_{public,private}.csv`、`player_identification_candidates2_{public,private}.csv`；另外 `rank_prediction_test_{public,private}.csv`（競賽二）只有 `check_setup.py` 和第 1 步的 `rank_v2.py` 會讀到，見第 1 步說明
 2. **KataGo 原始碼**（MIT）：
    ```bash
    git clone https://github.com/lightvector/KataGo external/KataGo
@@ -73,7 +73,9 @@ python pack_rank_features.py      # rank-packed/meta.csv、val_players.txt（每
 python rank_v2.py --tag E4_hd --frac 0.25 --color persp --sched cosine --ls 0.2 --hd   # → runs/E4_hd/val_logp.npy
 python rank_games_cpu.py E4_hd test2                                                  # → runs/E4_hd/test2_game_logp.npz
 ```
-holdout 玩家（每等級 40 人，永遠不進任何訓練）與模擬用的黑白混合 holdout 清單已在 `rank-packed/`（`kg_holdout_players.txt`、`kg_holdout_mixed_games.csv`）。
+`rank_v2.py` 訓練時就會寫出 `runs/E4_hd/best.pth` 與 `val_logp.npy`，訓練結束後才去讀競賽二的測試檔產生 `submission_rank.csv`。沒有競賽二資料時，最後這一步會報錯，但競賽一需要的檔案已經寫好，可以直接往下做。
+
+holdout 玩家（每等級 40 人，不參與任何神經網路的訓練；唯一例外是第 3 步最終提交用的 KataGo 等級校正模型，`d_final_mixed.py` 會另外加入 holdout 的 6,000 盤）與模擬用的黑白混合 holdout 清單已在 `rank-packed/`（`kg_holdout_players.txt`、`kg_holdout_mixed_games.csv`）。
 
 ### 2. ArcFace 著手序列模型（每個約 80 分）
 
@@ -129,6 +131,8 @@ TRUNK_LOCAL=1 TRUNK_MAXSETS=5 python trunk_head_fast.py $H --cap 96  --moves 96 
 # 對手辨識用的 7 個 64 手模型（HLALL）
 for t in "5 0 HL5" "5 1 HL5s1" "5 2 HL5s2" "6 0 HL6" "7 0 HL7" "7 1 HL7s1" "7 2 HL7s2"; do set -- $t
   TRUNK_LOCAL=1 TRUNK_MAXSETS=$1 python trunk_head_fast.py $H --cap 64 --moves 64 --seed $2 --tag $3; done
+# 原測試集模擬（第 8 步 orig_eval3.py）的對照組 H2d64：只用全域主幹向量（四批、64 手）
+TRUNK_MAXSETS=4 python trunk_head.py attn --tag H2d64_256 --device cuda --memmap --cap 64 --moves 64 --d 256
 # 原測試集用的 HL64（四批、64 手）
 TRUNK_LOCAL=1 TRUNK_MAXSETS=4 python trunk_head_fast.py $H --cap 64 --moves 64 --seed 0 --tag HL64
 ```
@@ -160,6 +164,8 @@ HL_ORIG_SRC=submission_player_TD_HL64WO.csv python hl_submit.py \
   logs/trunk_head_C20C28b0.1_t2.npz logs/trunk_eval_C20C28b0.1_wide.json C20C28b0.1 submission_player_TD_C28.csv
 python validate_submission.py player submission_player_TD_C28.csv
 ```
+`orig_hl_submit.py` 寫出提交檔並通過格式檢查後，最後會拿兩份比賽期間的歷史提交檔（`submission_player_TD_HL64W.csv`、`best_backup/submission_player_TD_ORIG.csv`，不在 repo 中）比較第一名變動比例；沒有這兩份檔案時這段會報錯，可以忽略，提交檔已經寫好。
+
 `hl_submit.py` 會依評估檔的最佳權重組出 test2 設定 `h20i:1,p5i:2,mi:4,r5:0.8,e:20,u:32`，原測試集列從 `HL_ORIG_SRC` 取。
 
 ## 重要模組的輸入與輸出
