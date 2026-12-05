@@ -4,7 +4,7 @@ TEAM_12188（陳喬鍇）的參賽程式碼。最終提交檔 `submission_player
 
 方法、消融與分析請看競賽報告；完整的實驗紀錄（每個方向的做法、事先寫定的採用條件與結果）在 [`EXPERIMENTS.md`](EXPERIMENTS.md)。
 
-> 本 repo 是比賽期間實際使用的工作目錄整理而成，保留了所有實驗腳本（包含沒有採用的方向與競賽二的程式），方便對照實驗紀錄。重現最終提交檔只需要下面「重現流程」列出的腳本。程式大部分由 Claude Code（Anthropic，Claude Opus 5.5）撰寫，參賽者設定目標與規則、審閱結果並決定上傳的檔案，詳見報告的「捌、使用的外部資源與參考文獻」。
+> 本 repo 是比賽期間實際使用的工作目錄整理而成，保留了所有實驗腳本（包含沒有採用的方向與競賽二的程式），方便對照實驗紀錄。重現最終提交檔只需要下面「重現流程」列出的腳本。本隊使用 Claude Code（Anthropic，Claude Opus 5.5）生成與修改大部分實作程式碼；實驗規則、研究方向的取捨與每次上傳的版本由本隊決定，詳見報告的「捌、使用的外部資源與參考文獻」。
 
 ## 方法摘要
 
@@ -69,6 +69,9 @@ python check_setup.py        # 檢查 GPU、訓練資料、測試檔、SGF 重�
 
 ```bash
 python pack_rank_features.py      # rank-packed/meta.csv、val_players.txt（每等級 10% 驗證玩家，seed 42）
+# CNN 等級模型（官方教學的 baseline 架構）：ArcFace 評估與模擬評估會用到 runs/E4_hd/ 的輸出
+python rank_v2.py --tag E4_hd --frac 0.25 --color persp --sched cosine --ls 0.2 --hd   # → runs/E4_hd/val_logp.npy
+python rank_games_cpu.py E4_hd test2                                                  # → runs/E4_hd/test2_game_logp.npz
 ```
 holdout 玩家（每等級 40 人，永遠不進任何訓練）與模擬用的黑白混合 holdout 清單已在 `rank-packed/`（`kg_holdout_players.txt`、`kg_holdout_mixed_games.csv`）。
 
@@ -79,6 +82,7 @@ python go_seq.py                                   # seq-data/train_seq.npz（�
 for t in "A3 1" "A4 2" "A6 4" "A7 5" "A8 6"; do set -- $t    # tag、seed
   python emb_train.py --tag $1 --device cuda --epochs 30 --seed $2 --clip 1.0 --lr 7e-4 --margin-warmup 3
 done
+for t in A3 A4 A6 A7 A8; do python emb_eval.py $t; done   # 各模型的驗證與 test2 embedding → runs-emb/<tag>/
 python emb_ens.py A3 A4 A6 A7 A8                   # runs-emb/ENS_A3_A4_A6_A7_A8/test2_emb.npz
 ```
 
@@ -141,7 +145,7 @@ C20_BASE=C28 python c21_build.py        # 串接 √0.1·等級機率 → logs/t
 ### 7. 模擬評估（挑權重）
 
 ```bash
-TRUNK_EVAL_KG=1 TRUNK_EVAL_WT=0,4,8,12,16,24,32 TRUNK_EVAL_WR=0.4,0.8,1.2,1.6,2.4 TRUNK_EVAL_W0=1 \
+TRUNK_EVAL_KG=1 TRUNK_EVAL_WT=0,4,8,12,16,24,32 TRUNK_EVAL_WR=0.4,0.8,1.2,1.6,2.4 \
 TRUNK_EVAL_OUT=logs/trunk_eval_C20C28b0.1_wide.json \
 python trunk_eval.py C20C28b0.1=logs/trunk_head_C20C28b0.1_hm.npz
 ```
